@@ -1,36 +1,33 @@
+-- ==========================================================
 -- PIGS TO SHEEP
-
+-- ==========================================================
 
 local S = minetest.get_translator("mobs_mc")
 
 --------------------------------------------------------------
 -- PART 1: HIDE ITEMS FROM CREATIVE INVENTORY (SMART LOOP)
 --------------------------------------------------------------
--- Instead of guessing exact names, we search for anything resembling pork or pig eggs.
 
 minetest.after(0, function()
-    -- List of exact matches (just in case)
     local force_hide = {
         ["mobs_mc:pig"] = true,
         ["m16b_new_mobs:warm_pig"] = true,
         ["m16b_new_mobs:cold_pig"] = true,
         ["mobs_mc:boar"] = true,
-        ["mobs_mc:piglet"] = true
+        ["mobs_mc:piglet"] = true,
+        ["animalia:pig"] = true
     }
 
     for name, def in pairs(minetest.registered_items) do
         local should_hide = false
 
-        -- 1. Hide meat (pork)
         if string.find(name, "pork") then
             should_hide = true
         end
 
-        -- 2. Hide eggs of standard pigs, but NOT Piglins
         if (string.find(name, "egg") or string.find(name, "spawn")) and 
            (string.find(name, "pig") or string.find(name, "boar")) then
             
-            -- Important: Do not touch Piglins, Hoglins, and Zombies
             if not string.find(name, "piglin") and 
                not string.find(name, "hoglin") and 
                not string.find(name, "zombie") then
@@ -38,12 +35,10 @@ minetest.after(0, function()
             end
         end
 
-        -- 3. Hide specific items forced by user
         if force_hide[name] then
             should_hide = true
         end
 
-        -- APPLY HIDING
         if should_hide then
             local new_groups = table.copy(def.groups or {})
             new_groups.creative_inventory = 0
@@ -59,6 +54,8 @@ end)
 
 minetest.register_alias("mcl_mobitems:porkchop",        "mcl_mobitems:mutton")
 minetest.register_alias("mcl_mobitems:cooked_porkchop", "mcl_mobitems:cooked_mutton")
+minetest.register_alias("animalia:porkchop_raw",        "animalia:mutton_raw")
+minetest.register_alias("animalia:porkchop_cooked",     "animalia:mutton_cooked")
 
 
 --------------------------------------------------------------
@@ -68,17 +65,14 @@ minetest.register_alias("mcl_mobitems:cooked_porkchop", "mcl_mobitems:cooked_mut
 local sheep_def = minetest.registered_entities["mobs_mc:sheep"]
 
 if sheep_def then
-    -- 1. Enable steering
     sheep_def.steer_class = "follow_item" 
     sheep_def.steer_item = "group:controls_pig" 
     sheep_def._csm_driving_enabled = true
     
-    -- 2. Add Carrot on a Stick to follow list
     if not sheep_def.follow then sheep_def.follow = {} end
     table.insert(sheep_def.follow, "mcl_mobitems:carrot_on_a_stick")
     table.insert(sheep_def.follow, "mcl_mobitems:carrot_on_a_stick_enchanted")
 
-    -- HELPER: Apply Saddle Texture (Shifted -7, 0)
     local function apply_saddle_texture(self)
         local props = self.object:get_properties()
         if props and props.textures then
@@ -87,7 +81,6 @@ if sheep_def then
             
             if string.find(current_tex, "mobs_mc_pig_saddle.png") then return end
             
-            -- EXACT MODIFIER: -7 left, 0 right (No wrapping)
             local shift_modifier = "^[combine:64x32:-7,0=" .. saddle_file .. ":0,0=" .. saddle_file
             
             local new_textures = props.textures
@@ -96,7 +89,6 @@ if sheep_def then
         end
     end
 
-    -- 3. Inject "do_custom" for Visual Updates
     local old_do_custom = sheep_def.do_custom
     sheep_def.do_custom = function(self, dtime)
         if old_do_custom then old_do_custom(self, dtime) end
@@ -105,7 +97,6 @@ if sheep_def then
         end
     end
     
-    -- 4. Drop Saddle on Death
     local old_on_die = sheep_def.on_die
     sheep_def.on_die = function(self, pos)
         if old_on_die then old_on_die(self, pos) end
@@ -116,7 +107,6 @@ if sheep_def then
 
     local original_sheep_rightclick = sheep_def.on_rightclick
 
-    -- 5. Override Right-Click
     sheep_def.on_rightclick = function(self, clicker)
         if not clicker or not clicker:is_player() then return end
         
@@ -124,7 +114,6 @@ if sheep_def then
         local item_name = item:get_name()
         local player_name = clicker:get_player_name()
 
-        -- LOGIC A: BOOST
         if self.driver and clicker == self.driver and
            minetest.get_item_group(item_name, "controls_pig") > 0 then
             local vel = self.object:get_velocity()
@@ -146,7 +135,6 @@ if sheep_def then
             return
         end
 
-        -- LOGIC B: MOUNT
         if self.saddle == "yes" and not self.driver and clicker:get_wielded_item():is_empty() then
              if not clicker:get_player_control().sneak then
                 self.driver_attach_at = {x = 0.0, y = 8.5, z = -2.0} 
@@ -156,7 +144,6 @@ if sheep_def then
              end
         end
 
-        -- LOGIC C: APPLY SADDLE
         if item_name == "mcl_mobitems:saddle" and self.saddle ~= "yes" and not self.child then
             self.saddle = "yes"
             self.tamed = true
@@ -185,7 +172,8 @@ local piglin_def = minetest.registered_entities["mobs_mc:piglin"]
 
 if piglin_def then
     local function is_mutton(name)
-        return name == "mcl_mobitems:mutton" or name == "mcl_mobitems:cooked_mutton"
+        return name == "mcl_mobitems:mutton" or name == "mcl_mobitems:cooked_mutton" or 
+               name == "animalia:mutton_raw" or name == "animalia:mutton_cooked"
     end
     local function piglin_loves_item(itemname)
         return itemname == "mcl_core:gold_ingot" 
@@ -205,6 +193,8 @@ if piglin_def then
             local fits = self:has_inventory_space(stack)
             local is_food = (name == "mcl_mobitems:porkchop" or 
                              name == "mcl_mobitems:cooked_porkchop" or 
+                             name == "animalia:porkchop_raw" or
+                             name == "animalia:porkchop_cooked" or
                              is_mutton(name))
             if is_food then return fits and self._feed_cooldown == 0
             elseif name == "mcl_core:gold_nugget" then return fits
@@ -228,6 +218,8 @@ if piglin_def then
             self:replace_activity("_admiring_item", false)
         elseif (name == "mcl_mobitems:porkchop" or 
                 name == "mcl_mobitems:cooked_porkchop" or 
+                name == "animalia:porkchop_raw" or
+                name == "animalia:porkchop_cooked" or
                 is_mutton(name)) and self._feed_cooldown == 0 then
             self._feed_cooldown = 10
         else
@@ -253,16 +245,15 @@ end
 --------------------------------------------------------------
 
 local pigs_to_replace = {
-    "mobs_mc:pig",
-    "mobs_mc:piglet",
-    "mobs_mc:boar",
-    "m16b_new_mobs:warm_pig",
-    "m16b_new_mobs:cold_pig"
+    ["mobs_mc:pig"] = "mobs_mc:sheep",
+    ["mobs_mc:piglet"] = "mobs_mc:sheep",
+    ["mobs_mc:boar"] = "mobs_mc:sheep",
+    ["m16b_new_mobs:warm_pig"] = "mobs_mc:sheep",
+    ["m16b_new_mobs:cold_pig"] = "mobs_mc:sheep",
+    ["animalia:pig"] = "animalia:sheep"
 }
 
-local replacement_mob = "mobs_mc:sheep"
-
-for _, pig_name in ipairs(pigs_to_replace) do
+for pig_name, replacement_mob in pairs(pigs_to_replace) do
     local def = minetest.registered_entities[pig_name]
 
     if def then
@@ -277,6 +268,6 @@ for _, pig_name in ipairs(pigs_to_replace) do
                 end
             end
         end
-        print("[pigs_to_sheep] Injected safe replacement for: " .. pig_name)
+        print("[pigs_to_sheep] Injected safe replacement for: " .. pig_name .. " -> " .. replacement_mob)
     end
 end
