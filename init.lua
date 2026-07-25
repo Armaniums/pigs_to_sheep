@@ -92,8 +92,20 @@ if sheep_def then
     local old_do_custom = sheep_def.do_custom
     sheep_def.do_custom = function(self, dtime)
         if old_do_custom then old_do_custom(self, dtime) end
+        
+        -- Визуал седла
         if self.saddle == "yes" then
             apply_saddle_texture(self)
+        end
+
+        -- ПРОВЕРКА СЛЕЗАНИЯ (SNEAK / SHIFT)
+        if self.driver and self.driver:is_player() then
+            local ctrl = self.driver:get_player_control()
+            if ctrl and ctrl.sneak then
+                if self.detach then
+                    self:detach(self.driver)
+                end
+            end
         end
     end
     
@@ -114,6 +126,7 @@ if sheep_def then
         local item_name = item:get_name()
         local player_name = clicker:get_player_name()
 
+        -- Ускорение удочкой с морковкой
         if self.driver and clicker == self.driver and
            minetest.get_item_group(item_name, "controls_pig") > 0 then
             local vel = self.object:get_velocity()
@@ -135,15 +148,19 @@ if sheep_def then
             return
         end
 
+        -- Посадка на овцу (пустой рукой без Shift)
         if self.saddle == "yes" and not self.driver and clicker:get_wielded_item():is_empty() then
              if not clicker:get_player_control().sneak then
                 self.driver_attach_at = {x = 0.0, y = 8.5, z = -2.0} 
                 self.driver_eye_offset = {x = 0, y = 3, z = 0}
-                self:attach(clicker)
+                if self.attach then
+                    self:attach(clicker)
+                end
                 return
              end
         end
 
+        -- Надевание седла
         if item_name == "mcl_mobitems:saddle" and self.saddle ~= "yes" and not self.child then
             self.saddle = "yes"
             self.tamed = true
@@ -162,7 +179,6 @@ if sheep_def then
     end
     print("[pigs_to_sheep] Sheep upgraded.")
 end
-
 
 --------------------------------------------------------------
 -- PART 3: UPDATE PIGLINS (ACCEPT MUTTON)
